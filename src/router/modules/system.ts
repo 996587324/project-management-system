@@ -11,6 +11,12 @@ export const systemRoutes: AppRouteRecord = {
   },
   children: [
     {
+      path: '/system-applications',
+      name: 'ApplicationAdministration',
+      component: '/system-applications/index',
+      meta: { title: '应用与授权', keepAlive: false }
+    },
+    {
       path: 'user',
       name: 'User',
       component: '/system/user',

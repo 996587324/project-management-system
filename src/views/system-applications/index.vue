@@ -1,15 +1,15 @@
 <template>
   <section class="application-admin" v-loading="loading">
     <div class="toolbar"
-      ><h2>系统入口与统一授权</h2
-      ><el-button @click="$router.push('/portal')">返回控制台</el-button></div
+      ><h2>系统管理 · 应用与授权</h2
+      ><el-button @click="$router.push('/system/user')">返回用户管理</el-button></div
     >
     <el-alert
       title="只有平台管理员可以修改。A/B 的名称、入口和菜单独立；共享中文映射只有一份。授权为空默认拒绝。"
       :closable="false"
     />
-    <el-tabs class="mt-4">
-      <el-tab-pane label="系统入口与菜单">
+    <el-tabs v-model="activeTab" class="mt-4">
+      <el-tab-pane label="应用与菜单配置" name="applications">
         <el-card
           v-for="application in applications"
           :key="application.appCode"
@@ -52,18 +52,43 @@
           </el-form>
         </el-card>
       </el-tab-pane>
-      <el-tab-pane label="账号授权">
-        <el-form label-width="120px">
+      <el-tab-pane label="历史账号授权" name="grants">
+        <el-alert
+          title="日常授权请到角色管理配置 A/B 系统。此处用于维护尚未迁移的账号直接授权。"
+          type="info"
+          :closable="false"
+        />
+        <el-form label-width="120px" :disabled="saving || loadingGrant">
           <el-form-item label="后台账号">
-            <el-select v-model="selectedUser" filterable @change="loadGrants">
-              <el-option
-                v-for="user in users"
-                :key="user.userId"
-                :value="user.userId"
-                :label="user.userName"
-              />
-            </el-select>
+            <WorkChoicePicker
+              v-model="selectedUsers"
+              title="选择授权账号"
+              multiple
+              :page-size="30"
+              :options="
+                users.map((u) => ({
+                  value: u.userId,
+                  label: u.userName,
+                  description: u.userId,
+                  groupLabel: u.enabled === false ? '已停用' : '启用'
+                }))
+              "
+              @change="loadGrants"
+            />
+            <el-button text @click="refreshUsers">刷新账号列表</el-button>
           </el-form-item>
+          <el-alert
+            v-if="isBatch"
+            title="批量模式：默认追加选中权限；开关默认保持各账号原值。新账号须明确选择允许进入。"
+            type="info"
+            :closable="false"
+          />
+          <el-form-item v-if="isBatch" label="批量方式"
+            ><el-radio-group v-model="batchMode"
+              ><el-radio value="Append">追加授权</el-radio
+              ><el-radio value="Replace">覆盖授权</el-radio></el-radio-group
+            ></el-form-item
+          >
           <el-form-item label="授权系统"
             ><el-radio-group v-model="selectedCode" @change="selectGrant"
               ><el-radio-button
@@ -74,46 +99,87 @@
               ></el-radio-group
             ></el-form-item
           >
-          <el-form-item label="允许进入"><el-switch v-model="grant.enabled" /></el-form-item>
+          <el-form-item label="允许进入"
+            ><el-select v-if="isBatch" v-model="batchFlags.enabled"
+              ><el-option label="保持原值" value="Keep" /><el-option
+                label="允许进入"
+                value="On" /><el-option label="禁止进入" value="Off" /></el-select
+            ><el-switch v-else v-model="grant.enabled"
+          /></el-form-item>
           <el-form-item v-if="selectedCode === 'A'" label="兼容旧角色"
-            ><el-switch v-model="grant.useLegacyPermissions" /><span class="hint"
+            ><el-select v-if="isBatch" v-model="batchFlags.legacy"
+              ><el-option label="保持原值" value="Keep" /><el-option
+                label="开启"
+                value="On" /><el-option label="关闭" value="Off" /></el-select
+            ><el-switch v-else v-model="grant.useLegacyPermissions" /><span class="hint"
               >仅 A 可继承原有角色权限</span
             ></el-form-item
           >
+          <el-alert v-if="templateError" :title="templateError" type="error" :closable="false" />
+          <el-alert
+            v-else-if="
+              !templatesLoading && !templates.some((t) => templateApplies(t, selectedCode))
+            "
+            :title="`当前 ${selectedCode} 应用暂无授权模板，请在授权模板页创建并保存。`"
+            type="info"
+            :closable="false"
+          />
+          <el-form-item label="授权模板"
+            ><WorkChoicePicker
+              v-model="templateId"
+              title="选择授权模板"
+              :disabled="templatesLoading || !!templateError"
+              :page-size="30"
+              :options="
+                templates
+                  .filter((t) => templateApplies(t, selectedCode))
+                  .map((t) => ({ value: t.id, label: t.name }))
+              "
+            /><el-button
+              :disabled="templatesLoading || !!templateError || !templateId"
+              @click="applyTemplate"
+              >应用模板</el-button
+            ><el-button text @click="reloadTemplates">刷新模板</el-button></el-form-item
+          >
+          <GrantSources :sources="sources" />
           <el-form-item label="业务权限">
-            <el-select
+            <WorkChoicePicker
               v-model="grant.permissions"
+              title="选择业务权限"
               multiple
-              filterable
-              allow-create
-              collapse-tags
-              style="width: 100%"
+              :page-size="30"
+              :options="permissionChoices"
+            />
+            <el-checkbox
+              :model-value="grant.permissions.includes('*')"
+              @change="toggleAll('permissions', !!$event)"
+              >全部权限（*）</el-checkbox
             >
-              <el-option
-                v-for="permission in permissions"
-                :key="permission"
-                :label="permission"
-                :value="permission"
-              />
-            </el-select>
           </el-form-item>
           <el-form-item label="MCP 工具范围">
-            <el-select
+            <WorkChoicePicker
               v-model="grant.mcpScopes"
+              title="选择 MCP 工具范围"
               multiple
-              filterable
-              collapse-tags
-              style="width: 100%"
+              :page-size="30"
+              :options="scopeChoices"
+            />
+            <el-checkbox
+              :model-value="grant.mcpScopes.includes('*')"
+              @change="toggleAll('mcpScopes', !!$event)"
+              >全部工具（*）</el-checkbox
             >
-              <el-option v-for="scope in mcpScopes" :key="scope" :label="scope" :value="scope" />
-            </el-select>
           </el-form-item>
           <el-form-item label="全部业务资源"
-            ><el-switch v-model="grant.allResources" /><span class="hint"
+            ><el-select v-if="isBatch" v-model="batchFlags.resources"
+              ><el-option label="保持原值" value="Keep" /><el-option
+                label="开启"
+                value="On" /><el-option label="关闭" value="Off" /></el-select
+            ><el-switch v-else v-model="grant.allResources" /><span class="hint"
               >显式授权所有线体、项目和设备；非默认开启</span
             ></el-form-item
           >
-          <template v-if="!grant.allResources">
+          <template v-if="isBatch || !grant.allResources">
             <el-form-item v-for="field in resourceFields" :key="field.key" :label="field.label">
               <el-select
                 v-model="grant[field.key]"
@@ -149,17 +215,26 @@
               <el-button @click="applyBatch">批量加入</el-button>
             </el-form-item>
           </template>
-          <el-button type="primary" :disabled="!selectedUser" :loading="saving" @click="saveGrant"
-            >保存当前系统授权</el-button
+          <el-button
+            type="primary"
+            :disabled="!selectedUsers.length || loadingGrant"
+            :loading="saving"
+            @click="saveGrant"
+            >{{
+              isBatch ? `保存 ${selectedUsers.length} 个账号授权` : '保存当前系统授权'
+            }}</el-button
           >
         </el-form>
       </el-tab-pane>
+      <el-tab-pane label="授权模板" name="templates"
+        ><GrantTemplates @changed="templatesChanged"
+      /></el-tab-pane>
     </el-tabs>
   </section>
 </template>
 
 <script setup lang="ts">
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import {
     applicationRequest,
     getApplicationCode,
@@ -167,6 +242,63 @@
     type ApplicationInfo,
     type ApplicationCode
   } from '@/utils/system-applications/client'
+
+  import { useRoute } from 'vue-router'
+  import GrantTemplates from '@/components/business/application-grants/GrantTemplates.vue'
+  import GrantSources from '@/components/business/application-grants/GrantSources.vue'
+  import {
+    grantTemplates,
+    templateApplies,
+    grantSources,
+    type GrantTemplate,
+    type GrantSources as Sources
+  } from '@/api/application-administration'
+  const activeTab = ref(useRoute().query.tab === 'grants' ? 'grants' : 'applications')
+  const templates = ref<GrantTemplate[]>([])
+  const templateId = ref('')
+  const sources = ref<Sources>()
+  const templatesLoading = ref(false)
+  const templateError = ref('')
+  function templatesChanged(list: GrantTemplate[]) {
+    templates.value = list
+    templateError.value = ''
+  }
+  async function reloadTemplates() {
+    templatesLoading.value = true
+    try {
+      templatesChanged(await grantTemplates())
+    } catch (e) {
+      templateError.value = `授权模板加载失败：${(e as Error).message}`
+    } finally {
+      templatesLoading.value = false
+    }
+  }
+
+  async function applyTemplate() {
+    const template = templates.value.find(
+      (x) => x.id === templateId.value && templateApplies(x, selectedCode.value)
+    )
+    if (!template) return
+    try {
+      await ElMessageBox.confirm(
+        `应用“${template.name}”会替换当前授权草稿，包括准入和资源范围；保存后才生效。`,
+        '应用授权模板'
+      )
+      Object.assign(grant, JSON.parse(JSON.stringify(template.grant)), {
+        appCode: selectedCode.value,
+        userId: selectedUsers.value.length === 1 ? selectedUsers.value[0] : ''
+      })
+      if (isBatch.value)
+        Object.assign(batchFlags, {
+          enabled: grant.enabled ? 'On' : 'Off',
+          legacy: grant.useLegacyPermissions ? 'On' : 'Off',
+          resources: grant.allResources ? 'On' : 'Off'
+        })
+    } catch {
+      /* cancelled */
+    }
+  }
+  import WorkChoicePicker from '@/components/business/work-choice-picker/index.vue'
 
   interface Menu {
     menuId: string
@@ -192,9 +324,47 @@
   const saving = ref(false)
   const applications = ref<ApplicationInfo[]>([])
   const menus = ref<Menu[]>([])
-  const users = ref<{ userId: string; userName: string }[]>([])
+  const users = ref<{ userId: string; userName: string; enabled?: boolean }[]>([])
   const menuSelection = reactive<Record<ApplicationCode, string[]>>({ A: [], B: [] })
-  const selectedUser = ref('')
+  const selectedUsers = ref<string[]>([])
+  const isBatch = computed(() => selectedUsers.value.length > 1)
+  const loadingGrant = ref(false)
+  const batchMode = ref('Append')
+  const batchFlags = reactive({ enabled: 'Keep', legacy: 'Keep', resources: 'Keep' })
+  let grantRevision = 0
+  function toggleAll(field: 'permissions' | 'mcpScopes', value: boolean) {
+    grant[field] = value
+      ? [...new Set([...grant[field], '*'])]
+      : grant[field].filter((x) => x !== '*')
+  }
+  const permissionChoices = computed(() =>
+    [...new Set([...permissions.value, ...grant.permissions])]
+      .filter((x) => x !== '*')
+      .map((value) => ({
+        value,
+        label: menus.value.find((m) => m.menuName === value)?.metaTitle || value,
+        description: value
+      }))
+  )
+  const scopeChoices = computed(() =>
+    [...new Set([...mcpScopes, ...grant.mcpScopes])]
+      .filter((x) => x !== '*')
+      .map((value) => ({
+        value,
+        label: value,
+        description: value.endsWith('.read')
+          ? '读取'
+          : value.endsWith('.write')
+            ? '写入'
+            : '工具权限'
+      }))
+  )
+  async function refreshUsers() {
+    const result = await applicationRequest<{ users: typeof users.value }>(
+      '/api/system-applications/administration'
+    )
+    users.value = result.users
+  }
   const selectedCode = ref<ApplicationCode>('A')
   const grants = ref<Grant[]>([])
   const grant = reactive<Grant>(emptyGrant())
@@ -267,6 +437,7 @@
         menus: Menu[]
         applicationMenus: { appCode: ApplicationCode; menuId: string }[]
       }>('/api/system-applications/administration')
+      await reloadTemplates()
       applications.value = data.applications
       users.value = data.users
       menus.value = data.menus
@@ -299,22 +470,46 @@
   }
 
   async function loadGrants() {
+    const revision = ++grantRevision
+    sources.value = undefined
+    grants.value = []
+    batchMode.value = 'Append'
+    Object.assign(batchFlags, { enabled: 'Keep', legacy: 'Keep', resources: 'Keep' })
+    selectGrant()
+    if (selectedUsers.value.length !== 1) {
+      loadingGrant.value = false
+      return
+    }
+    loadingGrant.value = true
     try {
-      grants.value = await applicationRequest<Grant[]>(
-        `/api/system-applications/grants/${encodeURIComponent(selectedUser.value)}`
-      )
+      const [result, source] = await Promise.all([
+        applicationRequest<Grant[]>(
+          `/api/system-applications/grants/${encodeURIComponent(selectedUsers.value[0])}`
+        ),
+        grantSources(selectedUsers.value[0])
+      ])
+      if (revision !== grantRevision) return
+      sources.value = source
+      grants.value = result
       selectGrant()
     } catch (error) {
-      ElMessage.error((error as Error).message)
+      if (revision === grantRevision) {
+        selectedUsers.value = []
+        ElMessage.error((error as Error).message)
+      }
+    } finally {
+      if (revision === grantRevision) loadingGrant.value = false
     }
   }
 
   function selectGrant() {
-    const existing = grants.value.find((item) => item.appCode === selectedCode.value)
+    const existing =
+      !isBatch.value && grants.value.find((item) => item.appCode === selectedCode.value)
     Object.assign(grant, emptyGrant(), existing ? JSON.parse(JSON.stringify(existing)) : {}, {
-      userId: selectedUser.value,
+      userId: selectedUsers.value.length === 1 ? selectedUsers.value[0] : '',
       appCode: selectedCode.value
     })
+    Object.assign(batchFlags, { enabled: 'Keep', legacy: 'Keep', resources: 'Keep' })
   }
 
   function applyBatch() {
@@ -330,10 +525,26 @@
   async function saveGrant() {
     saving.value = true
     try {
-      await applicationRequest('/api/system-applications/grants', grant)
+      if (isBatch.value) {
+        await ElMessageBox.confirm(
+          `将对 ${selectedUsers.value.length} 个账号执行${batchMode.value === 'Replace' ? '覆盖授权：未选的原权限及资源将被移除' : '追加授权：保留各自原权限及资源'}。是否保存？`,
+          '确认批量授权'
+        )
+        const flag = (value: string) => (value === 'Keep' ? null : value === 'On')
+        await applicationRequest('/api/system-applications/grants-batch', {
+          userIds: [...selectedUsers.value],
+          mode: batchMode.value,
+          grant: JSON.parse(JSON.stringify(grant)),
+          enabled: flag(batchFlags.enabled),
+          useLegacyPermissions: selectedCode.value === 'A' ? flag(batchFlags.legacy) : null,
+          allResources: flag(batchFlags.resources),
+          confirm: true
+        })
+      } else await applicationRequest('/api/system-applications/grants', grant)
       await loadGrants()
       ElMessage.success('授权已保存；撤销后已有令牌也会拒绝访问')
     } catch (error) {
+      if (error === 'cancel' || error === 'close') return
       ElMessage.error((error as Error).message)
     } finally {
       saving.value = false
@@ -345,15 +556,18 @@
   .application-admin {
     padding: 20px;
   }
+
   .toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     margin-bottom: 18px;
   }
+
   .application-card {
     margin: 18px 0;
   }
+
   .hint {
     margin-left: 12px;
     color: var(--el-text-color-secondary);

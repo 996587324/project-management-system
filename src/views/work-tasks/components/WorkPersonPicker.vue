@@ -40,7 +40,7 @@
     () =>
       props.purpose !== 'admin-user' &&
       !props.taskId &&
-      (!props.groupId || (props.purpose !== 'assignee' && !props.assigneeId))
+      (!props.groupId || (!['assignee', 'member'].includes(props.purpose) && !props.assigneeId))
   )
   const load = (query: WorkChoiceQuery) =>
     blocked.value

@@ -1,8 +1,22 @@
 ﻿<template>
+  <ElAlert
+    title="在角色的「A/B 系统授权」中选择模板，用户分配角色后即可继承。旧权限维护用于历史 A 授权。"
+    type="info"
+    :closable="false"
+  />
   <div class="art-full-height">
-    <RoleSearch v-show="showSearchBar" v-model="searchForm" @search="handleSearch" @reset="resetSearchParams" />
+    <RoleSearch
+      v-show="showSearchBar"
+      v-model="searchForm"
+      @search="handleSearch"
+      @reset="resetSearchParams"
+    />
 
-    <ElCard class="art-table-card" shadow="never" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="art-table-card"
+      shadow="never"
+      :style="{ 'margin-top': showSearchBar ? '12px' : '0' }"
+    >
       <ArtTableHeader
         v-model:columns="columnChecks"
         v-model:showSearchBar="showSearchBar"
@@ -36,6 +50,7 @@
       :role-data="currentRoleData"
       @success="refreshData"
     />
+    <RoleApplicationDialog v-model="applicationDialog" :role="currentRoleData" />
   </div>
 </template>
 
@@ -46,6 +61,8 @@
   import RoleSearch from './modules/role-search.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
+  import RoleApplicationDialog from './modules/role-application-dialog.vue'
+  import { useUserStore } from '@/store/modules/user'
   import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
 
   defineOptions({ name: 'Role' })
@@ -60,6 +77,10 @@
   const showSearchBar = ref(false)
   const dialogVisible = ref(false)
   const permissionDialog = ref(false)
+  const applicationDialog = ref(false)
+  const platformAdministrator = computed(
+    () => !!(useUserStore().info as { platformAdministrator?: boolean }).platformAdministrator
+  )
   const currentRoleData = ref<RoleItem | undefined>(undefined)
   const dialogType = ref<'add' | 'edit'>('add')
 
@@ -114,7 +135,9 @@
           label: '状态',
           width: 100,
           formatter: (row) =>
-            h(ElTag, { type: row.enabled ? 'success' : 'warning' }, () => (row.enabled ? '启用' : '停用'))
+            h(ElTag, { type: row.enabled ? 'success' : 'warning' }, () =>
+              row.enabled ? '启用' : '停用'
+            )
         },
         {
           prop: 'createTime',
@@ -129,7 +152,10 @@
           formatter: (row) =>
             h(ArtButtonMore, {
               list: [
-                { key: 'permission', label: '权限维护', icon: 'ri:shield-keyhole-line' },
+                ...(platformAdministrator.value
+                  ? [{ key: 'application', label: 'A/B 系统授权', icon: 'ri:apps-line' }]
+                  : []),
+                { key: 'permission', label: '旧权限维护', icon: 'ri:shield-keyhole-line' },
                 { key: 'edit', label: '编辑角色', icon: 'ri:edit-2-line' },
                 {
                   key: 'delete',
@@ -147,8 +173,12 @@
   })
 
   const filteredData = computed(() => {
-    const roleName = String(searchForm.value.roleName || '').trim().toLowerCase()
-    const roleCode = String(searchForm.value.roleCode || '').trim().toLowerCase()
+    const roleName = String(searchForm.value.roleName || '')
+      .trim()
+      .toLowerCase()
+    const roleCode = String(searchForm.value.roleCode || '')
+      .trim()
+      .toLowerCase()
     return data.value.filter((item) => {
       const nameMatched = !roleName || item.roleName.toLowerCase().includes(roleName)
       const codeMatched = !roleCode || item.roleCode.toLowerCase().includes(roleCode)
@@ -158,11 +188,13 @@
 
   const formatPermissionScope = (row: RoleItem) => {
     if (row.permissionKeys === '*') return '全部权限'
-    const count = row.permissionKeyList?.length || row.permissionKeys?.split(',').filter(Boolean).length || 0
+    const count =
+      row.permissionKeyList?.length || row.permissionKeys?.split(',').filter(Boolean).length || 0
     return count ? `${count} 项权限` : '未配置'
   }
 
-  const isDefaultRole = (row: RoleItem) => ['R_ADMIN', 'R_ENGINEER', 'R_USER'].includes(row.roleCode)
+  const isDefaultRole = (row: RoleItem) =>
+    ['R_ADMIN', 'R_ENGINEER', 'R_USER'].includes(row.roleCode)
 
   const showDialog = (type: 'add' | 'edit', row?: RoleItem) => {
     dialogType.value = type
@@ -182,6 +214,10 @@
 
   const buttonMoreClick = (item: ButtonMoreItem, row: RoleItem) => {
     switch (item.key) {
+      case 'application':
+        currentRoleData.value = row
+        applicationDialog.value = true
+        break
       case 'permission':
         currentRoleData.value = row
         permissionDialog.value = true

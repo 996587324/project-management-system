@@ -10,6 +10,12 @@
         ><el-tag>{{ workStatuses[data.task.status] }}</el-tag
         ><el-tag v-if="data.task.blocked" type="danger">阻塞</el-tag
         ><span>版本 {{ data.task.version }}</span>
+        <el-button
+          v-if="data.canManage && !['Draft', 'Cancelled'].includes(data.task.status)"
+          :disabled="busy"
+          @click="pushTask"
+          >主动推送</el-button
+        >
         <el-button text @click="copyId">复制任务编号</el-button>
         <el-button
           v-if="
@@ -504,6 +510,26 @@
         expectedVersion: data.value.task.version
       })
       await refresh()
+    } finally {
+      busy.value = false
+    }
+  }
+  async function pushTask() {
+    if (!data.value || busy.value) return
+    const { id, version } = data.value.task
+    try {
+      await ElMessageBox.confirm(
+        '按工作设置中已启用的通道，向主责人和有效协作人发出任务提醒。是否加入推送队列？',
+        '主动推送'
+      )
+    } catch {
+      return
+    }
+    if (!visible.value || data.value?.task.id !== id || busy.value) return
+    busy.value = true
+    try {
+      await workApi.command(id, { action: 'push', expectedVersion: version })
+      ElMessage.success('推送请求已提交，可在工作设置中查看投递状态')
     } finally {
       busy.value = false
     }

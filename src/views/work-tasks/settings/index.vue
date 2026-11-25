@@ -54,11 +54,17 @@
           /><WorkPersonPicker
             v-model="member.userId"
             title="选择工作组成员"
-            purpose="admin-user"
+            purpose="member"
+            :group-id="member.groupId"
           /><el-button type="primary" @click="save('members', member)"
             >添加 / 恢复成员</el-button
           ></div
         >
+        <el-alert
+          title="成员实时读取用户管理中的启用用户。未开通当前应用的用户会显示原因，请先在用户管理中配置应用准入；加入工作组后仍需授予执行员工角色。"
+          type="info"
+          :closable="false"
+        />
         <el-table :data="data.members"
           ><el-table-column label="工作组"
             ><template #default="{ row }">{{ groupName(row.groupId) }}</template></el-table-column
@@ -221,6 +227,11 @@
               ><el-option label="有进行中任务或当天变化" value="ActiveOrChanged" /><el-option
                 label="仅当天已完成任务员工"
                 value="CompletedToday" /></el-select></el-form-item
+          ><el-form-item label="邮件汇总Agent"
+            ><el-alert
+              title="工作任务邮件统一由「工作任务邮件汇总」Agent 生成摘要。请在 Agent 中心的模型绑定中为它指定可处理任务与讨论内容的平台。"
+              type="info"
+              :closable="false" /></el-form-item
           ><el-form-item label="推送通道"
             ><el-checkbox-group v-model="channels"
               ><el-checkbox value="Inbox">站内</el-checkbox

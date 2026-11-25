@@ -1,6 +1,19 @@
 <!-- 菜单管理页面 -->
 <template>
   <div class="menu-page art-full-height">
+    <div v-if="platformAdministrator"
+      ><el-select
+        v-model="managedApp"
+        :disabled="dialogVisible || menuSubmitting"
+        @change="getMenuList"
+        ><el-option label="A 应用菜单" value="A" /><el-option
+          label="B 应用菜单"
+          value="B" /></el-select
+      ><el-alert
+        title="A/B 菜单分别保存。切换这里只改变管理对象，不修改当前账号的应用授权。"
+        type="info"
+        :closable="false"
+    /></div>
     <!-- 搜索栏 -->
     <ArtSearchBar
       v-model="formFilters"
@@ -40,6 +53,8 @@
       <!-- 菜单弹窗 -->
       <MenuDialog
         v-model:visible="dialogVisible"
+        :app-code="managedApp"
+        :key="managedApp"
         :type="dialogType"
         :editData="editData"
         :action="action"
@@ -53,6 +68,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useUserStore } from '@/store/modules/user'
+  const platformAdministrator = computed(
+    () => !!(useUserStore().info as { platformAdministrator?: boolean }).platformAdministrator
+  )
+  const managedApp = ref(getApplicationCode())
   import { formatMenuTitle } from '@/utils/router'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
@@ -116,8 +136,11 @@
     loading.value = true
 
     try {
-      const list =
-        getApplicationCode() === 'B'
+      const list = platformAdministrator.value
+        ? await applicationRequest<AppRouteRecord[]>(
+            `/api/system-applications/menu-admin/${managedApp.value}`
+          )
+        : getApplicationCode() === 'B'
           ? await applicationRequest<AppRouteRecord[]>('/api/Menu/GetManagementMenuTree')
           : await fetchGetMenuList()
       const assignParents = (items: AppRouteRecord[], parentId = 0, parentPath = '') => {
@@ -446,11 +469,21 @@
     menuSubmitting.value = true
     try {
       if (formData.action === 'add') {
-        await fetchSetMenu(formData)
+        if (platformAdministrator.value)
+          await applicationRequest(
+            `/api/system-applications/menu-admin/${managedApp.value}/save?create=true`,
+            formData
+          )
+        else await fetchSetMenu(formData)
         dialogVisible.value = false
         ElMessage.success('添加成功')
       } else if (formData.action === 'edit') {
-        await fetchEditMenu(formData)
+        if (platformAdministrator.value)
+          await applicationRequest(
+            `/api/system-applications/menu-admin/${managedApp.value}/save?create=false`,
+            formData
+          )
+        else await fetchEditMenu(formData)
         ElMessage.success('编辑成功')
       }
       getMenuList()
@@ -474,7 +507,12 @@
         cancelButtonText: '取消',
         type: 'warning'
       })
-      await fetchDeleteMenu(menuId)
+      if (platformAdministrator.value)
+        await applicationRequest(
+          `/api/system-applications/menu-admin/${managedApp.value}/delete/${encodeURIComponent(String(menuId))}`,
+          {}
+        )
+      else await fetchDeleteMenu(menuId)
       ElMessage.success('删除成功')
       getMenuList()
     } catch (error) {
@@ -494,7 +532,12 @@
         cancelButtonText: '取消',
         type: 'warning'
       })
-      if (getApplicationCode() === 'B') {
+      if (platformAdministrator.value)
+        await applicationRequest(
+          `/api/system-applications/menu-admin/${managedApp.value}/button/${encodeURIComponent(String(row.meta.parentMenuId))}?authMark=${encodeURIComponent(String(row.meta.authMark))}`,
+          {}
+        )
+      else if (getApplicationCode() === 'B') {
         await applicationRequest(
           `/api/Menu/DeleteMenuButton?menuId=${encodeURIComponent(String(row.meta.parentMenuId))}&authMark=${encodeURIComponent(String(row.meta.authMark))}`,
           {}

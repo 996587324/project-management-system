@@ -11,6 +11,7 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AccountGrants: typeof import('./../../components/business/application-grants/AccountGrants.vue')['default']
     AgentFloatingChat: typeof import('./../../components/business/agent-floating-chat/index.vue')['default']
     ArtBackToTop: typeof import('./../../components/core/base/art-back-to-top/index.vue')['default']
     ArtBarChart: typeof import('./../../components/core/charts/art-bar-chart/index.vue')['default']
@@ -69,6 +70,7 @@ declare module 'vue' {
     ArtWangEditor: typeof import('./../../components/core/forms/art-wang-editor/index.vue')['default']
     ArtWatermark: typeof import('./../../components/core/others/art-watermark/index.vue')['default']
     ArtWorkTab: typeof import('./../../components/core/layouts/art-work-tab/index.vue')['default']
+    AuthorizationHistory: typeof import('./../../components/business/application-grants/AuthorizationHistory.vue')['default']
     AuthTopBar: typeof import('./../../components/core/views/login/AuthTopBar.vue')['default']
     BasicSettings: typeof import('./../../components/core/layouts/art-settings-panel/widget/BasicSettings.vue')['default']
     BoxStyleSettings: typeof import('./../../components/core/layouts/art-settings-panel/widget/BoxStyleSettings.vue')['default']
@@ -142,10 +144,15 @@ declare module 'vue' {
     EmailRecipientSelect: typeof import('./../../components/business/email-recipient-select/index.vue')['default']
     FieldCatalogDialog: typeof import('./../../components/business/historical-field-catalog/FieldCatalogDialog.vue')['default']
     FieldCatalogManager: typeof import('./../../components/business/historical-field-catalog/FieldCatalogManager.vue')['default']
+    GrantFields: typeof import('./../../components/business/application-grants/GrantFields.vue')['default']
+    GrantSources: typeof import('./../../components/business/application-grants/GrantSources.vue')['default']
+    GrantTemplates: typeof import('./../../components/business/application-grants/GrantTemplates.vue')['default']
     HorizontalSubmenu: typeof import('./../../components/core/layouts/art-menus/art-horizontal-menu/widget/HorizontalSubmenu.vue')['default']
     LoginLeftView: typeof import('./../../components/core/views/login/LoginLeftView.vue')['default']
     MenuLayoutSettings: typeof import('./../../components/core/layouts/art-settings-panel/widget/MenuLayoutSettings.vue')['default']
     MenuStyleSettings: typeof import('./../../components/core/layouts/art-settings-panel/widget/MenuStyleSettings.vue')['default']
+    ResourceGroups: typeof import('./../../components/business/application-grants/ResourceGroups.vue')['default']
+    ResourceScopePicker: typeof import('./../../components/business/application-grants/ResourceScopePicker.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SectionTitle: typeof import('./../../components/core/layouts/art-settings-panel/widget/SectionTitle.vue')['default']

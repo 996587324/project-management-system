@@ -46,8 +46,17 @@
         >
         <el-table-column label="操作" width="190"
           ><template #default="{ row }">
-            <el-button link type="primary" @click="open(row as ProcessDefinition)">编辑</el-button>
-            <el-button v-if="row.kind === 'Line'" link @click="viewLine(row.id)"
+            <el-button
+              :disabled="row.canConfigure === false"
+              link
+              type="primary"
+              @click="open(row as ProcessDefinition)"
+              >编辑</el-button
+            >
+            <el-button
+              v-if="row.kind === 'Line' && row.canConfigure !== false"
+              link
+              @click="viewLine(row.id)"
               >流程 / 布局</el-button
             >
           </template></el-table-column
@@ -316,7 +325,9 @@
   )
   const formParents = computed(() =>
     definitions.value.filter(
-      (item) => item.kind === (form.value.kind === 'Line' ? 'Region' : 'Line')
+      (item) =>
+        item.kind === (form.value.kind === 'Line' ? 'Region' : 'Line') &&
+        (item.canConfigure !== false || (item.id === form.value.parentId && form.value.id > 0))
     )
   )
   const filteredRows = computed(() =>

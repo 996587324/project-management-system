@@ -126,6 +126,7 @@
   import type { WorkChoice, WorkChoicePage, WorkChoiceQuery } from './types'
   const props = withDefaults(
     defineProps<{
+      pageSize?: number
       modelValue: T
       title?: string
       placeholder?: string
@@ -140,6 +141,7 @@
       searchPlaceholder?: string
     }>(),
     {
+      pageSize: 20,
       title: '请选择',
       placeholder: '请选择',
       emptyText: '当前范围没有符合条件的选项',
@@ -152,7 +154,7 @@
   const visible = ref(false)
   const keyword = ref('')
   const page = ref(1)
-  const pageSize = 20
+  const pageSize = computed(() => Math.max(1, props.pageSize))
   const records = ref<WorkChoice[]>([])
   const total = ref(0)
   const loading = ref(false)
@@ -198,11 +200,14 @@
       ? props.load({
           keyword: keyword.value.trim(),
           page: current,
-          size: pageSize,
+          size: pageSize.value,
           selectedId: values.value[0]
         })
       : {
-          records: localFiltered.value.slice((current - 1) * pageSize, current * pageSize),
+          records: localFiltered.value.slice(
+            (current - 1) * pageSize.value,
+            current * pageSize.value
+          ),
           total: localFiltered.value.length
         }
   }

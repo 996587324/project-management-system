@@ -9,7 +9,7 @@ import type {
 } from '@/components/business/work-choice-picker/types'
 
 export interface WorkCandidateContext {
-  purpose: 'assignee' | 'reviewer' | 'leader' | 'dispatcher' | 'admin-user'
+  purpose: 'assignee' | 'reviewer' | 'leader' | 'dispatcher' | 'admin-user' | 'member'
   groupId?: string
   assigneeId?: string
   taskId?: string
@@ -67,6 +67,7 @@ export interface WorkGrant {
   expiresAtUtc?: string | null
 }
 export interface WorkRule {
+  emailAgentCode?: string
   includedDates?: string
   excludedDates?: string
   id?: string

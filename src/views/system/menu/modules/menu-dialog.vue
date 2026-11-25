@@ -80,7 +80,7 @@
   import { useWindowSize } from '@vueuse/core'
   import { applicationRequest, getApplicationCode } from '@/utils/system-applications/client'
 
-  const isSystemB = getApplicationCode() === 'B'
+  const isSystemB = computed(() => (props.appCode || getApplicationCode()) === 'B')
   const componentOptions = ref<{ value: string; label: string }[]>([])
 
   const { width } = useWindowSize()
@@ -112,6 +112,7 @@
     type?: 'menu' | 'button'
     action: 'add' | 'edit'
     lockType?: boolean
+    appCode?: string
     menus?: AppRouteRecord[]
     saving?: boolean
   }
@@ -319,7 +320,7 @@
   })
 
   async function loadComponents() {
-    if (!isSystemB) return
+    if (!isSystemB.value) return
     try {
       const catalog = await applicationRequest<{
         menus: { component: string; metaTitle: string }[]

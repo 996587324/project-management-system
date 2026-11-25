@@ -6,6 +6,7 @@
         ><span>区域 / 工艺线体 / 参数卡片 · 数值每 5 秒刷新</span></div
       >
       <div class="header-actions">
+        <ProcessMcpAccess />
         <el-select
           v-model="regionId"
           clearable
@@ -37,7 +38,7 @@
         <el-button @click="back">返回上一级</el-button>
         <template v-if="canConfigure">
           <el-button @click="router.push({ name: 'ProcessBoardConfig' })">配置管理</el-button>
-          <el-button v-if="lineId && !editing" @click="beginEdit">编辑布局 / 流程</el-button>
+          <el-button v-if="canEditLine && !editing" @click="beginEdit">编辑布局 / 流程</el-button>
           <el-button v-if="editing" type="primary" :loading="saving" @click="saveLayout"
             >保存布局</el-button
           >
@@ -100,7 +101,7 @@
       <ProcessFlow
         v-model="lineDefinition"
         :editable="editing"
-        :can-edit="canConfigure"
+        :can-edit="canEditLine"
         :cards="cardDefinitions"
         @card="focusCard"
         @edit="beginEdit"
@@ -177,7 +178,7 @@
             :cards="cardDefinitions"
           />
         </el-tab-pane>
-        <el-tab-pane v-if="canConfigure" label="推送记录" name="push">
+        <el-tab-pane v-if="canEditLine" label="推送记录" name="push">
           <el-button @click="loadPushTasks">刷新记录</el-button>
           <el-table :data="pushTasks" border
             ><el-table-column prop="displayName" label="参数" /><el-table-column
@@ -234,6 +235,7 @@
   import ProcessFlow from '../components/ProcessFlow.vue'
   import ParameterTrends from '../components/ParameterTrends.vue'
   import ParameterHistory from '../components/ParameterHistory.vue'
+  import ProcessMcpAccess from '../components/ProcessMcpAccess.vue'
 
   const router = useRouter()
   const route = useRoute()
@@ -246,6 +248,9 @@
   const regionId = ref<number>()
   const lineId = ref<number>()
   const lineDefinition = ref<ProcessDefinition>()
+  const canEditLine = computed(
+    () => canConfigure.value && !!lineId.value && lineDefinition.value?.canConfigure !== false
+  )
   const highlighted = ref(0)
   const activeTab = ref('cards')
   const refreshError = ref('')
@@ -405,7 +410,7 @@
   }
 
   function beginEdit() {
-    if (!canConfigure.value || !lineDefinition.value) return
+    if (!canEditLine.value || !lineDefinition.value) return
     editing.value = true
   }
 
@@ -569,7 +574,7 @@
         regionId.value = line.parentId
         lineDefinition.value = JSON.parse(JSON.stringify(line))
       }
-      if (route.query.edit === '1' && canConfigure.value) editing.value = true
+      if (route.query.edit === '1' && canEditLine.value) editing.value = true
       await poll()
     } finally {
       loading.value = false
@@ -584,145 +589,175 @@
 
 <style scoped lang="scss">
   .process-board {
-    padding: 24px;
-    background: var(--el-bg-color-page);
-    color: var(--el-text-color-primary);
     min-height: 80vh;
+    padding: 24px;
+    color: var(--el-text-color-primary);
+    background: var(--el-bg-color-page);
     border-radius: var(--business-radius);
   }
+
   .board-header {
     display: flex;
     flex-wrap: wrap;
     gap: 20px;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     margin-bottom: 24px;
+
     p {
       margin: 0;
       font-size: 11px;
-      letter-spacing: 2px;
       color: var(--el-color-primary);
+      letter-spacing: 2px;
     }
+
     h1 {
       margin: 7px 0;
       font-size: 26px;
     }
+
     span {
-      color: var(--el-text-color-secondary);
       font-size: 13px;
+      color: var(--el-text-color-secondary);
     }
   }
+
   .header-actions,
   .layout-toolbar {
     display: flex;
     flex-wrap: wrap;
     gap: 10px;
     align-items: center;
+
     .el-select {
       width: 220px;
     }
   }
+
   .layout-toolbar {
     margin-bottom: 16px;
+
     small {
       color: var(--el-text-color-secondary);
     }
   }
+
   .overview-grid {
     display: grid;
     grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
     gap: 20px;
   }
+
   .overview-grid.horizontal {
     display: flex;
     overflow: auto;
+
     .overview-tile {
       min-width: 300px;
     }
   }
+
   .overview-grid.vertical {
     grid-template-columns: 1fr;
   }
+
   .overview-tile {
-    box-shadow: var(--business-card-shadow);
-    text-align: left;
-    border: 1px solid var(--el-border-color-lighter);
-    background: var(--el-bg-color);
-    border-radius: var(--business-radius);
     padding: 28px;
-    cursor: pointer;
     color: var(--el-text-color-primary);
+    text-align: left;
+    cursor: pointer;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: var(--business-radius);
+    box-shadow: var(--business-card-shadow);
     transition: box-shadow 0.2s;
+
     &:hover {
       box-shadow: var(--business-card-shadow);
     }
+
     span,
     small {
       color: var(--el-text-color-secondary);
     }
   }
+
   .card-scroll {
     overflow: auto;
   }
+
   .parameter-grid {
+    position: relative;
     display: grid;
     grid-template-columns: repeat(var(--columns, 3), minmax(0, 1fr));
     gap: 18px;
-    position: relative;
   }
+
   .parameter-grid.horizontal {
     display: flex;
+
     .parameter-card {
       flex-shrink: 0;
     }
   }
+
   .parameter-grid.vertical {
     grid-template-columns: 1fr;
   }
+
   .parameter-grid.free {
     display: block;
   }
+
   .parameter-card {
-    box-shadow: var(--business-card-shadow);
+    box-sizing: border-box;
+    min-width: 0;
     padding: 20px;
+    overflow: auto;
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color-lighter);
     border-radius: var(--business-radius);
-    overflow: auto;
-    box-sizing: border-box;
-    min-width: 0;
+    box-shadow: var(--business-card-shadow);
+
     header {
       display: flex;
-      justify-content: space-between;
       gap: 8px;
-      border-bottom: 1px solid var(--el-border-color-lighter);
+      justify-content: space-between;
       padding-bottom: 14px;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+
       h3 {
         margin: 0 0 6px;
         font-size: 19px;
       }
+
       small {
         color: var(--el-text-color-secondary);
       }
     }
+
     footer {
+      margin-top: 14px;
       font-size: 12px;
       color: var(--el-text-color-secondary);
-      margin-top: 14px;
     }
+
     &.selected {
       border: 2px solid var(--el-color-primary);
     }
   }
+
   .editing.free .parameter-card {
-    resize: both;
     min-width: 160px;
     min-height: 100px;
+    resize: both;
+
     header {
-      cursor: move;
       touch-action: none;
+      cursor: move;
     }
   }
+
   .parameter-fields {
     display: grid;
     // 220px 为参数组的舒适宽度；每行不超过配置数量，窄卡片自动减列。
@@ -739,25 +774,28 @@
     column-gap: 16px;
     min-width: 0;
   }
+
   .parameter-row {
+    box-sizing: border-box;
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr) minmax(0, 1.2fr);
     gap: 10px;
     align-items: center;
-    padding: 15px 0;
     width: 100%;
     min-width: 0;
-    box-sizing: border-box;
+    padding: 15px 0;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    background: none;
     border: 0;
     border-bottom: 1px solid var(--el-border-color-lighter);
-    background: none;
-    text-align: left;
-    color: inherit;
-    cursor: pointer;
+
     .parameter-key {
       font-size: 16px;
       overflow-wrap: anywhere;
     }
+
     .parameter-value {
       display: flex;
       flex-wrap: wrap;
@@ -768,50 +806,59 @@
       text-align: right;
       overflow-wrap: anywhere;
     }
+
     strong {
       min-width: 0;
       max-width: 100%;
       font-size: 23px;
       font-variant-numeric: tabular-nums;
     }
+
     em {
       min-width: 0;
       max-width: 100%;
-      color: var(--el-text-color-secondary);
-      font-style: normal;
       font-size: 13px;
+      font-style: normal;
+      color: var(--el-text-color-secondary);
     }
   }
+
   .state-dot {
+    flex-shrink: 0;
     width: 14px;
     height: 14px;
-    flex-shrink: 0;
-    border-radius: 50%;
     background: var(--el-text-color-placeholder);
+    border-radius: 50%;
+
     &.Normal {
       background: var(--el-color-success);
       box-shadow: 0 0 0 4px var(--el-color-success-light-9);
     }
+
     &.Upper,
     &.Lower {
       background: var(--el-color-danger);
       box-shadow: 0 0 0 4px var(--el-color-danger-light-9);
     }
   }
-  @media (max-width: 1100px) {
-    .parameter-grid:not(.free):not(.horizontal),
+
+  @media (width <= 1100px) {
+    .parameter-grid:not(.free, .horizontal),
     .overview-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  @media (max-width: 650px) {
+
+  @media (width <= 650px) {
     .process-board {
       padding: 14px;
     }
-    .parameter-grid:not(.free):not(.horizontal),
+
+    .parameter-grid:not(.free, .horizontal),
     .overview-grid {
       grid-template-columns: 1fr;
     }
+
     .header-actions .el-select {
       width: 100%;
     }

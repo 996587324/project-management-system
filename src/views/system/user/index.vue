@@ -6,6 +6,11 @@
       <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
         <template #left>
           <ElButton type="primary" @click="showDialog('add')" v-ripple>新增账户</ElButton>
+          <ElButton
+            v-if="platformAdministrator"
+            @click="$router.push({ path: '/system-applications', query: { tab: 'grants' } })"
+            >批量应用授权</ElButton
+          >
         </template>
       </ArtTableHeader>
 
@@ -22,6 +27,7 @@
         v-model:visible="dialogVisible"
         :type="dialogType"
         :user-data="currentUserData"
+        :initial-tab="initialTab"
         @submit="handleDialogSubmit"
       />
     </ElCard>
@@ -29,6 +35,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useUserStore } from '@/store/modules/user'
+  const platformAdministrator = computed(
+    () => !!(useUserStore().info as { platformAdministrator?: boolean }).platformAdministrator
+  )
+  const initialTab = ref('account')
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { deleteAccountPermission, fetchGetUserList } from '@/api/system-manage'
@@ -113,9 +124,22 @@
         },
         {
           prop: 'roles',
-          label: '角色权限',
+          label: '角色',
           minWidth: 180,
           formatter: (row) => formatRoles(row)
+        },
+        {
+          prop: 'applications',
+          label: '应用准入',
+          minWidth: 170,
+          formatter: (row) => {
+            const entries =
+              (row as UserListItem & { applications?: { appCode: string; enabled: boolean }[] })
+                .applications || []
+            return entries.length
+              ? entries.map((x) => `${x.appCode}：${x.enabled ? '允许' : '禁止'}`).join('、')
+              : '尚未开通'
+          }
         },
         {
           prop: 'enabled',
@@ -137,10 +161,23 @@
         {
           prop: 'operation',
           label: '操作',
-          width: 120,
+          width: 190,
           fixed: 'right',
           formatter: (row) =>
             h('div', [
+              platformAdministrator.value
+                ? h(
+                    'button',
+                    {
+                      class: 'el-button el-button--small',
+                      onClick: () => {
+                        showDialog('edit', row)
+                        initialTab.value = 'grants'
+                      }
+                    },
+                    '应用授权'
+                  )
+                : null,
               h(ArtButtonTable, {
                 type: 'edit',
                 onClick: () => showDialog('edit', row)
@@ -161,6 +198,7 @@
   }
 
   const showDialog = (type: DialogType, row?: UserListItem): void => {
+    initialTab.value = 'account'
     dialogType.value = type
     currentUserData.value = row || {}
     nextTick(() => {

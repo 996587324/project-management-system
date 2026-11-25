@@ -42,6 +42,7 @@ export interface FlowNode {
 }
 
 export interface ProcessDefinition {
+  canConfigure?: boolean
   id: number
   kind: 'Region' | 'Line' | 'Card'
   parentId: number
