@@ -305,6 +305,7 @@ export interface DashboardDeviceCardRuntimeField {
 }
 
 export interface DashboardDeviceCardRuntime {
+  sourceKind?: string
   cardId: number
   lineCode: string
   cardCode: string
@@ -943,6 +944,7 @@ const normalizeDeviceCard = (data: RawObject): DashboardDeviceCard => ({
 })
 
 const normalizeDeviceCardRuntime = (data: RawObject): DashboardDeviceCardRuntime => ({
+  sourceKind: value(data, 'sourceKind'),
   cardId: Number(value(data, 'cardId', 0)),
   lineCode: value(data, 'lineCode', ''),
   cardCode: value(data, 'cardCode', ''),

@@ -104,8 +104,18 @@
             <span>{{ primaryField(card)?.displayName }}</span>
           </template>
           <template v-else>
-            <strong>{{ card.dataOnline ? '在线' : '离线' }}</strong>
-            <span>设备连接状态</span>
+            <strong>{{
+              card.sourceKind === 'TclIot'
+                ? card.dataOnline
+                  ? '可读取'
+                  : '采集超时'
+                : card.dataOnline
+                  ? '在线'
+                  : '离线'
+            }}</strong>
+            <span>{{
+              card.sourceKind === 'TclIot' ? '平台快照；设备在线待确认' : '设备连接状态'
+            }}</span>
           </template>
         </div>
         <div v-if="tagFields(card).length" class="device-card__tags">
@@ -126,7 +136,15 @@
         <footer>
           <span>
             <i :class="{ 'is-offline': !card.dataOnline }" />
-            {{ card.dataOnline ? '实时数据在线' : '实时数据已超时' }}
+            {{
+              card.sourceKind === 'TclIot'
+                ? card.dataOnline
+                  ? '平台快照已采集 · 源端新鲜度未知'
+                  : '平台采集已超时'
+                : card.dataOnline
+                  ? '实时数据在线'
+                  : '实时数据已超时'
+            }}
           </span>
           <time>{{ card.receiveTime ? formatTime(card.receiveTime) : '暂无接收记录' }}</time>
         </footer>
@@ -235,13 +253,19 @@
       ? 'fault'
       : ['alarm', 'warning'].includes(status.toLowerCase())
         ? 'alarm'
-        : status.toLowerCase() === 'offline'
+        : ['offline', 'stale'].includes(status.toLowerCase())
           ? 'offline'
           : 'online'
   const statusLabel = (status: string) =>
-    ({ ONLINE: '在线', OFFLINE: '离线', FAULT: '故障', ALARM: '告警', WARNING: '告警' })[
-      status.toUpperCase()
-    ] || status
+    ({
+      ONLINE: '在线',
+      OFFLINE: '离线',
+      FAULT: '故障',
+      ALARM: '告警',
+      WARNING: '告警',
+      SNAPSHOT: '平台快照',
+      STALE: '采集超时'
+    })[status.toUpperCase()] || status
   const tagType = (status: string) =>
     ({ fault: 'danger', alarm: 'warning', offline: 'info', online: 'success' })[
       statusKind(status)

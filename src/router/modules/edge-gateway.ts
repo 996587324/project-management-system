@@ -11,6 +11,12 @@ export const edgeGatewayRoutes: AppRouteRecord = {
   },
   children: [
     {
+      path: 'maintenance',
+      name: 'Maintenance',
+      component: '/maintenance',
+      meta: { title: '上位机运维', roles: ['R_SUPER', 'R_ADMIN'] }
+    },
+    {
       path: 'console',
       name: 'EdgeGatewayConsole',
       component: '/edge-gateway/console',

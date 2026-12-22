@@ -66,6 +66,9 @@
             @show-json="showJson"
           />
         </el-tab-pane>
+        <el-tab-pane v-if="platformAdministrator" label="TCL IoT 采集" name="tcl-iot" lazy>
+          <TclIotPanel ref="tclIotPanel" :active="activeTab === 'tcl-iot'" />
+        </el-tab-pane>
         <el-tab-pane label="采集配置" name="configs" lazy>
           <EdgeConfigPanel ref="configPanel" @show-json="showJson" @view-data="viewCollectedData" />
         </el-tab-pane>
@@ -79,7 +82,10 @@
           <EdgeWebSocketSendRecordPanel ref="webSocketSendRecordPanel" @show-json="showJson" />
         </el-tab-pane>
         <el-tab-pane label="WebSocket 接收记录" name="websocket-receives" lazy>
-          <EdgeWebSocketReceiveRecordPanel ref="webSocketReceiveRecordPanel" @show-json="showJson" />
+          <EdgeWebSocketReceiveRecordPanel
+            ref="webSocketReceiveRecordPanel"
+            @show-json="showJson"
+          />
         </el-tab-pane>
         <el-tab-pane label="日志中心" name="events" lazy>
           <EdgeEventPanel ref="eventPanel" @show-json="showJson" />
@@ -163,6 +169,7 @@
   import EdgeOverviewStats from './components/EdgeOverviewStats.vue'
   import EdgeQueuePanel from './components/EdgeQueuePanel.vue'
   import EdgeRealtimePanel from './components/EdgeRealtimePanel.vue'
+  import TclIotPanel from './components/TclIotPanel.vue'
   import EdgeRulePanel from './components/EdgeRulePanel.vue'
   import EdgeWebSocketPanel from './components/EdgeWebSocketPanel.vue'
   import EdgeWebSocketSendRecordPanel from './components/EdgeWebSocketSendRecordPanel.vue'
@@ -203,10 +210,14 @@
   const lastRefreshTime = ref('')
   const overview = reactive<EdgeOverview>(emptyOverview())
   const userStore = useUserStore()
+  const platformAdministrator = computed(
+    () => !!(userStore.info as { platformAdministrator?: boolean }).platformAdministrator
+  )
 
   const devicePanel = ref<RefreshablePanel>()
   const webSocketPanel = ref<RefreshablePanel>()
   const realtimePanel = ref<RefreshablePanel>()
+  const tclIotPanel = ref<RefreshablePanel>()
   const configPanel = ref<RefreshablePanel>()
   const rulePanel = ref<RefreshablePanel>()
   const queuePanel = ref<QueuePanelExpose>()
@@ -257,6 +268,7 @@
       devices: devicePanel.value,
       websockets: webSocketPanel.value,
       realtime: realtimePanel.value,
+      'tcl-iot': tclIotPanel.value,
       configs: configPanel.value,
       rules: rulePanel.value,
       queue: queuePanel.value,

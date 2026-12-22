@@ -482,13 +482,13 @@
     } as Api.SystemManage.UserListItem)
   }
 
-  const loadManagerOptions = async (keyword = '') => {
+  const loadManagerOptions = async (keyword: string | FocusEvent = '') => {
     managerLoading.value = true
     try {
       const result = await fetchGetUserList({
         current: 1,
         size: 20,
-        keyword,
+        keyword: typeof keyword === 'string' ? keyword : '',
         enabled: true
       })
       managerOptions.value = result.records || []
