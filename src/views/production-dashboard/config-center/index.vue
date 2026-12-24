@@ -35,6 +35,32 @@
       }}</el-tag>
     </section>
 
+    <section class="dashboard-config__share" aria-label="免登录看板链接">
+      <div class="dashboard-config__share-heading">
+        <strong>免登录看板链接</strong>
+        <el-tag size="small" type="info">公开只读</el-tag>
+      </div>
+      <template v-if="publicUrl">
+        <div class="dashboard-config__share-actions">
+          <el-input
+            :model-value="publicUrl"
+            readonly
+            aria-label="当前产线看板链接"
+            @focus="selectUrl"
+          />
+          <el-button type="primary" @click="copyBoardLink(lineCode)">复制链接</el-button>
+          <a :href="publicUrl" target="_blank" rel="noopener noreferrer">预览看板 ↗</a>
+        </div>
+        <p
+          >打开后直接展示
+          {{
+            activeLine?.lineName
+          }}，无需登录。能访问本站的人均可查看公开产线，请仅在允许的网络内分享。</p
+        >
+      </template>
+      <p v-else>请选择已启用的线体以获取看板链接。</p>
+    </section>
+
     <el-tabs v-model="activeTab" class="dashboard-config__tabs">
       <el-tab-pane label="产线与布局" name="lines">
         <section class="dashboard-config__section">
@@ -53,10 +79,16 @@
                 }}</el-tag></template
               ></el-table-column
             >
-            <el-table-column label="操作" width="320" fixed="right"
+            <el-table-column label="操作" width="360" fixed="right"
               ><template #default="{ row }"
                 ><el-button link type="primary" @click="openLineDialog(row)">编辑</el-button
-                ><el-button link type="primary" @click="copyLine(row)">复制</el-button
+                ><el-button link type="primary" @click="copyLine(row)">复制配置</el-button
+                ><el-button
+                  link
+                  type="primary"
+                  :disabled="!row.enabled"
+                  @click="copyBoardLink(row.lineCode)"
+                  >复制链接</el-button
                 ><el-button link type="primary" @click="openLayout(row.lineCode)"
                   >编辑布局</el-button
                 ><el-button link type="danger" @click="removeLine(row)">删除</el-button></template
@@ -688,6 +720,57 @@
   })
   const fieldMappingForm = ref<DashboardModelFieldDisplayMapping>(emptyFieldMapping())
   const activeLine = computed(() => lines.value.find((item) => item.lineCode === lineCode.value))
+  function boardUrl(code: string) {
+    const { href } = router.resolve({
+      name: 'PublicProductionDashboard',
+      query: { lineCode: code }
+    })
+    const base = new URL(window.location.pathname, window.location.origin)
+    return new URL(href, base).href
+  }
+  const publicUrl = computed(() =>
+    activeLine.value?.enabled ? boardUrl(activeLine.value.lineCode) : ''
+  )
+  function selectUrl(event: FocusEvent) {
+    if (event.target instanceof HTMLInputElement) event.target.select()
+  }
+  async function copyBoardLink(code: string) {
+    const line = lines.value.find((item) => item.lineCode === code && item.enabled)
+    if (!line) return
+    const url = boardUrl(code)
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      // 现场内网经常使用 HTTP，浏览器可能未提供 Clipboard API。
+      const input = document.createElement('textarea')
+      input.value = url
+      input.style.position = 'fixed'
+      input.style.opacity = '0'
+      document.body.appendChild(input)
+      let copied = false
+      try {
+        input.select()
+        copied = document.execCommand('copy')
+      } catch {
+        copied = false
+      } finally {
+        input.remove()
+      }
+      if (!copied) {
+        await ElMessageBox.prompt(
+          '浏览器未允许自动复制，请手动复制以下地址',
+          line.lineName + ' · 免登录看板',
+          {
+            inputValue: url,
+            confirmButtonText: '关闭',
+            showCancelButton: false
+          }
+        ).catch(() => undefined)
+        return
+      }
+    }
+    ElMessage.success('已复制 ' + line.lineName + ' 的免登录看板链接')
+  }
   const layout = computed(() => layouts.value.get(lineCode.value))
   const bindingRows = computed(() => {
     const robots = (layout.value?.robots || []).map((item) => {
@@ -1159,6 +1242,42 @@
     background: var(--el-bg-color);
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 8px;
+  }
+
+  .dashboard-config__share {
+    padding: 16px;
+    margin-bottom: 14px;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 8px;
+
+    p {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--el-text-color-secondary);
+    }
+
+    a {
+      color: var(--el-color-primary);
+      white-space: nowrap;
+    }
+  }
+
+  .dashboard-config__share-heading,
+  .dashboard-config__share-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    align-items: center;
+  }
+
+  .dashboard-config__share-actions {
+    margin-top: 10px;
+
+    .el-input {
+      flex: 1 1 340px;
+      min-width: 0;
+    }
   }
 
   .dashboard-config__line-select {

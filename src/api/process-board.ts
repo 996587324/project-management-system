@@ -76,6 +76,7 @@ export interface FieldRuntime {
   error?: string | null
   dataTime?: string | null
   calculatedAt: string
+  isStale?: boolean
 }
 
 export interface ProcessRuntime {

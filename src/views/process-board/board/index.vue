@@ -3,7 +3,7 @@
     <header class="board-header">
       <div
         ><p>PROCESS PARAMETER BOARD</p><h1>产线工艺看板</h1
-        ><span>区域 / 工艺线体 / 参数卡片 · 数值每 5 秒刷新</span></div
+        ><span>区域 / 工艺线体 / 参数卡片 · 数值每 5 秒刷新 · 页面 {{ screenId }}</span></div
       >
       <div class="header-actions">
         <ProcessMcpAccess />
@@ -46,6 +46,18 @@
         </template>
       </div>
     </header>
+    <el-alert
+      v-if="disconnected"
+      :title="'看板 ' + screenId + ' 运维心跳中断，正在重试'"
+      type="warning"
+      :closable="false"
+    />
+    <el-alert
+      v-if="!refreshError && staleMessage"
+      :title="staleMessage"
+      type="warning"
+      :closable="false"
+    />
     <el-alert v-if="refreshError" :title="refreshError" type="warning" :closable="false" />
     <section v-if="!regionId && !lineId" class="overview-grid">
       <button
@@ -211,6 +223,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useBoardMonitor } from '@/hooks/useBoardMonitor'
   import {
     computed,
     onBeforeUnmount,
@@ -388,6 +401,38 @@
     }
   }
 
+  const lastSuccess = ref(Date.now())
+  const { disconnected, currentTime, screenId } = useBoardMonitor('process', () => ({
+    line: lineDefinition.value?.name || (lineId.value ? String(lineId.value) : '区域选择'),
+    editing: editing.value || loading.value,
+    health: refreshError.value
+      ? 'error'
+      : staleMessage.value
+        ? 'stale'
+        : runtime.value?.cards.length
+          ? 'ok'
+          : 'waiting'
+  }))
+  const staleMessage = computed(() => {
+    if (!lineId.value) return ''
+    if (currentTime.value - lastSuccess.value > 30000)
+      return '超过 30 秒未成功刷新，请检查网络或服务'
+    const data = runtime.value
+    if (!data) return ''
+    const issues = data.cards.flatMap(({ definition, fields }) =>
+      fields
+        .filter((field) => field.error || field.isStale)
+        .map((field) => {
+          const name =
+            definition.fields.find((item) => item.code === field.code)?.name || field.code
+          return name + '（' + (field.error || '数据超时') + '）'
+        })
+    )
+    return issues.length
+      ? issues.slice(0, 3).join('、') +
+          (issues.length > 3 ? ' 等 ' + issues.length + ' 项异常' : '')
+      : ''
+  })
   async function refreshRuntime() {
     const id = lineId.value
     if (!id || stopped) return
@@ -395,6 +440,7 @@
     try {
       const result = await processApi.runtime(id)
       if (current !== revision || lineId.value !== id || stopped) return
+      lastSuccess.value = Date.now()
       runtime.value = result
       refreshError.value = ''
     } catch (error) {
@@ -576,6 +622,8 @@
       }
       if (route.query.edit === '1' && canEditLine.value) editing.value = true
       await poll()
+    } catch {
+      refreshError.value = '工艺配置加载失败，请检查网络及权限后刷新页面'
     } finally {
       loading.value = false
     }

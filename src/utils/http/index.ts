@@ -71,7 +71,8 @@ axiosInstance.interceptors.request.use(
   async (request: InternalAxiosRequestConfig) => {
     request.signal ??= getApplicationRequestSignal()
     const { accessToken } = useUserStore()
-    if (accessToken) {
+    const publicBoard = request.url?.startsWith('/api/EdgeGateway/dashboard/public/')
+    if (accessToken && !publicBoard) {
       let currentToken: string
       try {
         currentToken = await ensureApplicationToken(accessToken)

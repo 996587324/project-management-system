@@ -17,7 +17,11 @@
       <span>请稍候</span>
     </div>
 
-    <template v-if="!dashboardBootstrapping">
+    <div v-else-if="publicError" class="production-dashboard__loading" role="alert">
+      <strong>{{ publicError }}</strong>
+      <el-button type="primary" @click="reloadPublic">重新加载</el-button>
+    </div>
+    <template v-else>
       <dashboard-header-region
         :lines="visibleLines"
         :active-line-id="activeLineId"
@@ -249,6 +253,12 @@
       const lineCreating = ref(false)
       const lineSavingId = ref('')
       const dashboardBootstrapping = ref(true)
+      const publicError = ref('')
+      const reloadPublic = () => window.location.reload()
+      const publicLine = computed(() => (isReadOnly.value ? route.query.lineCode : undefined))
+      watch(publicLine, (code, previous) => {
+        if (route.meta.publicReadOnly && code !== previous) reloadPublic()
+      })
       const dashboardOffline = ref(false)
       const sceneLayoutCache = new Map<string, ProductionLineLayout>()
       let clockTimer = 0
@@ -595,10 +605,24 @@
             await initializeEmptyDashboard(fallbackLines)
             bootstrap = await fetchDashboardBootstrap(DASHBOARD_CODE)
           }
+          if (isReadOnly.value) {
+            const code = publicLine.value
+            bootstrap.lines = bootstrap.lines.filter(
+              (line) => line.enabled && (code === undefined || line.lineCode === code)
+            )
+            if (!bootstrap.lines.length) {
+              publicError.value = '当前产线不存在或已停用，请联系看板管理员'
+              return
+            }
+          }
           const lines = buildLinesFromBootstrap(bootstrap, fallbackLines)
           if (!applyLoadedLines(lines)) throw new Error('后端没有可用的线体配置')
           dashboardOffline.value = false
         } catch {
+          if (isReadOnly.value) {
+            publicError.value = '公开看板加载失败，请检查网络后重试'
+            return
+          }
           sceneLayoutCache.clear()
           fallbackLines.forEach((line) => {
             sceneLayoutCache.set(line.id, createProductionLineLayout(line))
@@ -942,7 +966,7 @@
 
       watch(activeLineId, () => {
         if (dashboardBootstrapping.value) return
-        rememberProductionDashboardLine(activeLineId.value)
+        if (!isReadOnly.value) rememberProductionDashboardLine(activeLineId.value)
         selectedRobotId.value = sceneRobots.value[0]?.id || ''
         runtime.value = null
         lineOutput.value = null
@@ -968,7 +992,8 @@
           now.value = new Date()
         }, 1000)
         await initializeDashboard()
-        rememberProductionDashboardLine(activeLineId.value)
+        if (publicError.value) return
+        if (!isReadOnly.value) rememberProductionDashboardLine(activeLineId.value)
         await Promise.allSettled([refreshDashboardData(), loadDashboardWidgets(), loadAiInsight()])
         dataTimer = window.setInterval(refreshDashboardData, 5000)
         aiInsightTimer = window.setInterval(loadAiInsight, 30_000)
@@ -1020,6 +1045,8 @@
         lineCreating,
         lineSavingId,
         dashboardBootstrapping,
+        publicError,
+        reloadPublic,
         dashboardOffline,
         isReadOnly,
         onlineRobots,

@@ -34,6 +34,52 @@
           >
         </el-table>
       </el-tab-pane>
+      <el-tab-pane name="boards" label="看板监控">
+        <p class="hint"
+          >每 15 秒上报一次，超过 60
+          秒未收到心跳视为离线。每个已打开的页面独立显示，服务重启后重新登记。</p
+        >
+        <el-alert v-if="boardError" :title="boardError" type="warning" :closable="false" />
+        <el-table :data="boards" empty-text="暂无心跳，请打开工艺看板或设备卡片看板">
+          <el-table-column label="页面编号"
+            ><template #default="{ row }">{{ row.id.slice(0, 8) }}</template></el-table-column
+          >
+          <el-table-column label="看板"
+            ><template #default="{ row }">{{
+              row.kind === 'device' ? '设备卡片' : '工艺看板'
+            }}</template></el-table-column
+          >
+          <el-table-column prop="line" label="线体" />
+          <el-table-column label="页面"
+            ><template #default="{ row }"
+              ><el-tag :type="row.online ? 'success' : 'info'">{{
+                row.online ? '在线' : '离线'
+              }}</el-tag></template
+            ></el-table-column
+          >
+          <el-table-column label="数据"
+            ><template #default="{ row }"
+              ><el-tag
+                :type="row.online ? (row.health === 'ok' ? 'success' : 'warning') : 'info'"
+                >{{ row.online ? healthLabels[row.health] : '未知' }}</el-tag
+              ></template
+            ></el-table-column
+          >
+          <el-table-column prop="seen" label="最近心跳 UTC" min-width="165" />
+          <el-table-column prop="status" label="刷新结果" />
+          <el-table-column label="操作" width="125"
+            ><template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                :disabled="!!boardError || !row.online || row.editing || row.status === '等待响应'"
+                @click="reloadBoard(row.id, row.line)"
+                >{{ row.editing ? '编辑或加载中' : '远程刷新' }}</el-button
+              >
+            </template></el-table-column
+          >
+        </el-table>
+      </el-tab-pane>
       <el-tab-pane name="terminals" label="终端管理">
         <el-tag v-if="group" closable @close="group = null">{{ group.key || '未上报' }}</el-tag>
         <el-button @click="terminalOpen = true">登记终端</el-button>
@@ -285,7 +331,7 @@
   </main>
 </template>
 <script setup lang="ts">
-  import { ref, computed, onMounted, watch } from 'vue'
+  import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
   import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus'
   import {
     applicationRequest,
@@ -607,7 +653,59 @@
       busy.value = false
     }
   }
+  type Board = {
+    id: string
+    line: string
+    kind: string
+    health: string
+    editing: boolean
+    online: boolean
+    status: string
+    seen: string
+  }
+  const boards = ref<Board[]>([])
+  const boardError = ref('')
+  const healthLabels: Record<string, string> = {
+    ok: '正常',
+    waiting: '等待数据',
+    error: '请求失败',
+    stale: '超时或异常'
+  }
+  let boardTimer: number | undefined
+  let boardSeq = 0
+  async function listBoards() {
+    const seq = ++boardSeq
+    try {
+      const rows = await request<Board[]>('boards')
+      if (seq !== boardSeq) return
+      boards.value = rows
+      boardError.value = ''
+    } catch {
+      if (seq === boardSeq) boardError.value = '看板状态获取失败，列表可能已过期'
+    }
+  }
+  watch(tab, (value) => {
+    window.clearInterval(boardTimer)
+    if (value === 'boards') {
+      void listBoards()
+      boardTimer = window.setInterval(listBoards, 10000)
+    }
+  })
+  onBeforeUnmount(() => window.clearInterval(boardTimer))
+  async function reloadBoard(id: string, line: string) {
+    const confirm = await ElMessageBox.confirm(
+      '确认重新加载 ' + line + ' 的看板页面 ' + id.slice(0, 8) + '？',
+      '远程刷新'
+    ).catch(() => false)
+    if (!confirm) return
+    await act(async () => {
+      await request('boards/' + id + '/refresh', {})
+      ElMessage.success('已下发，等待页面重新上报')
+      await listBoards()
+    })
+  }
   async function load() {
+    if (tab.value === 'boards') return listBoards()
     await act(async () => {
       ;[terminals.value, releases.value, tasks.value, summary.value] = await Promise.all([
         request<Terminal[]>('terminals'),

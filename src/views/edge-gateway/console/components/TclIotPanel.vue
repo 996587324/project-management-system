@@ -117,9 +117,17 @@
           clearable
           @keyup.enter="search"
         /><el-button @click="search">查询</el-button
-        ><el-button type="primary" @click="editDevice()">新增设备</el-button></div
+        ><el-button :disabled="!batchIds.length" :loading="batchBusy" @click="batchSync"
+          >批量同步参数（{{ batchIds.length }}）</el-button
+        >
+        <el-button type="primary" @click="editDevice()">新增设备</el-button></div
       >
-      <el-table :data="devices" row-key="id">
+      <p
+        >新增设备自动同步参数。已启用设备每天北京时间 02:00
+        检查目录变化，新字段默认采集，失效字段保留原配置。</p
+      >
+      <el-table ref="deviceTable" :data="devices" row-key="id" @selection-change="selectDevices">
+        <el-table-column type="selection" reserve-selection :selectable="canSync" width="44" />
         <el-table-column label="设备" min-width="180"
           ><template #default="{ row }"
             ><strong>{{ row.name }}</strong
@@ -144,6 +152,17 @@
             }}</el-text></template
           ></el-table-column
         >
+        <el-table-column label="参数目录（UTC）" min-width="170">
+          <template #default="{ row }">
+            <el-text v-if="row.catalogError" type="warning"
+              >{{ row.catalogError }}，稍后重试</el-text
+            >
+            <div>{{ row.lastCatalogAtUtc || '等待首次同步' }}</div>
+            <el-button link type="primary" @click="openChanges(row as TclDevice)"
+              >变更记录</el-button
+            >
+          </template>
+        </el-table-column>
         <el-table-column label="操作" min-width="270"
           ><template #default="{ row }"
             ><el-button link @click="editDevice(row as TclDevice)">编辑</el-button
@@ -276,7 +295,7 @@
       <el-alert
         type="info"
         :closable="false"
-        title="首次保存后同步参数并试采，再编辑启用定时采集。同一设备应停用旧采集入口，避免来源交替覆盖。"
+        title="首次保存后后台自动同步参数。请核对参数并试采，再编辑启用定时采集。默认每 180 秒采集一次。"
       />
       <template #footer
         ><el-button @click="deviceVisible = false">取消</el-button
@@ -293,12 +312,11 @@
     >
       <div class="toolbar"
         ><el-button :loading="working !== 0" @click="syncParameters">同步平台参数</el-button
-        ><el-button @click="parameters.forEach((item) => (item.enabled = true))">全选全部</el-button
-        ><el-button @click="parameters.forEach((item) => (item.enabled = false))"
-          >全部取消</el-button
+        ><el-button @click="selectFields(true)">全选有效参数</el-button
+        ><el-button @click="selectFields(false)">全部取消</el-button
         ><span
-          >已选 {{ parameters.filter((item) => item.enabled).length }} /
-          {{ parameters.length }}</span
+          >已选 {{ parameters.filter((item) => item.enabled && !item.missing).length }} /
+          {{ parameters.length }}，失效 {{ parameters.filter((item) => item.missing).length }}</span
         ></div
       >
       <el-alert
@@ -309,7 +327,9 @@
       <el-table :data="parameterRows" row-key="paramMark" max-height="480"
         ><el-table-column label="采集" width="65"
           ><template #default="{ row }"
-            ><el-checkbox
+            ><el-tag v-if="row.missing" type="warning">失效</el-tag>
+            <el-checkbox
+              v-else
               v-model="row.enabled"
               :aria-label="`采集 ${row.paramMark}`" /></template></el-table-column
         ><el-table-column prop="paramMark" label="参数标识" min-width="250" /><el-table-column
@@ -340,6 +360,16 @@
           >保存参数</el-button
         ></template
       >
+    </el-dialog>
+    <el-dialog v-model="changesVisible" :title="changeTitle" width="min(780px,96vw)" append-to-body>
+      <el-empty v-if="!changes.length" description="暂无参数变更" />
+      <el-collapse v-else>
+        <el-collapse-item v-for="item in changes" :key="item.id" :title="item.atUtc + ' UTC'">
+          <p>新增 {{ changeList(item.added) }}</p
+          ><p>失效 {{ changeList(item.removed) }}</p
+          ><p>恢复 {{ changeList(item.restored) }}</p>
+        </el-collapse-item>
+      </el-collapse>
     </el-dialog>
     <el-dialog
       v-model="recentVisible"
@@ -380,6 +410,9 @@
     saveTclDevice,
     tclParameters,
     syncTclParameters,
+    queueTclCatalog,
+    tclCatalogChanges,
+    type CatalogChange,
     saveTclParameters,
     pollTclDevice,
     tclRecent,
@@ -493,7 +526,7 @@
     modelMark: '',
     deviceMark: '',
     platformDeviceId: '',
-    pollIntervalSeconds: 5,
+    pollIntervalSeconds: 180,
     enabled: false,
     failureCount: 0
   })
@@ -546,6 +579,7 @@
     }
   }
   function search() {
+    deviceTable.value?.clearSelection()
     page.value = 1
     void refresh()
   }
@@ -597,13 +631,50 @@
       refreshingConnection.value = 0
     }
   }
+  const batchIds = ref<number[]>([]),
+    batchBusy = ref(false),
+    deviceTable = ref<{ clearSelection: () => void }>()
+  const changes = ref<CatalogChange[]>([]),
+    changesVisible = ref(false),
+    changeTitle = ref('')
+  const canSync = (row: TclDevice) => row.enabled
+  function selectDevices(rows: TclDevice[]) {
+    batchIds.value = rows.map((row) => row.id)
+  }
+  function selectFields(value: boolean) {
+    for (const item of parameters.value) if (!item.missing) item.enabled = value
+  }
+  function changeList(value: string) {
+    return (JSON.parse(value) as string[]).join('、') || '无'
+  }
+  async function openChanges(row: TclDevice) {
+    try {
+      changes.value = await tclCatalogChanges(row.id)
+      changeTitle.value = row.name + ' · 最近 30 次参数变更'
+      changesVisible.value = true
+    } catch (error) {
+      report(error)
+    }
+  }
+  async function batchSync() {
+    batchBusy.value = true
+    try {
+      const count = await queueTclCatalog(batchIds.value)
+      ElMessage.info(`已安排 ${count} 台设备同步，停用、认证失效或同步中的设备会跳过`)
+      deviceTable.value?.clearSelection()
+    } catch (error) {
+      report(error)
+    } finally {
+      batchBusy.value = false
+    }
+  }
   async function persistDevice() {
     saving.value = true
     try {
       await saveTclDevice(device.value)
       deviceVisible.value = false
       await refresh()
-      ElMessage.success('设备已保存')
+      ElMessage.success(device.value.id ? '设备已保存' : '设备已保存，后台将自动同步参数')
     } catch (error) {
       report(error)
     } finally {

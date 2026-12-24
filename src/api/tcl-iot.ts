@@ -38,12 +38,22 @@ export interface TclDevice {
   lastAttemptAtUtc?: string
   lastError?: string
   failureCount: number
+  lastCatalogAtUtc?: string
+  catalogError?: string
 }
 export interface TclParameter {
   paramMark: string
   displayName: string
   valueType: string
   enabled: boolean
+  missing?: boolean
+}
+export interface CatalogChange {
+  id: number
+  atUtc: string
+  added: string
+  removed: string
+  restored: string
 }
 export interface TclSnapshot {
   id: number
@@ -75,6 +85,10 @@ export const tclParameters = (id: number) =>
   applicationRequest<{ version: number; parameters: TclParameter[] }>(
     `${prefix}/devices/${id}/parameters`
   )
+export const queueTclCatalog = (ids: number[]) =>
+  applicationRequest<number>(`${prefix}/devices/sync-batch`, ids)
+export const tclCatalogChanges = (id: number) =>
+  applicationRequest<CatalogChange[]>(`${prefix}/devices/${id}/catalog-changes`)
 export const syncTclParameters = (id: number) =>
   applicationRequest<TclParameter[]>(`${prefix}/devices/${id}/sync`, {})
 export const saveTclParameters = (id: number, version: number, parameters: TclParameter[]) =>

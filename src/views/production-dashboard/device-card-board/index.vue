@@ -5,7 +5,7 @@
         <p>DEVICE STATUS BOARD</p>
         <h1>设备卡片看板</h1>
         <span>
-          实时数据每 5 秒刷新一次 ·
+          页面 {{ screenId }} · 每 5 秒刷新 ·
           {{
             runtime?.generatedAt ? `最近刷新 ${formatTime(runtime.generatedAt)}` : '等待实时数据'
           }}
@@ -43,6 +43,18 @@
         <el-button @click="openAgent">卡片 Agent</el-button>
       </div>
     </header>
+    <el-alert
+      v-if="disconnected"
+      :title="'看板 ' + screenId + ' 运维心跳中断，正在重试'"
+      type="warning"
+      :closable="false"
+    />
+    <el-alert
+      v-if="refreshError || staleMessage"
+      :title="refreshError || staleMessage"
+      type="warning"
+      :closable="false"
+    />
 
     <section
       v-if="aiInsight && lineCode"
@@ -208,6 +220,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useBoardMonitor } from '@/hooks/useBoardMonitor'
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { useRouter } from 'vue-router'
   import type {
@@ -369,12 +382,44 @@
   }
   const formatTime = (value: string) =>
     value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
+  const savedLine = sessionStorage.getItem('device-board-reload-line')
+  sessionStorage.removeItem('device-board-reload-line')
+  const refreshError = ref('')
+  const lastSuccess = ref(Date.now())
+  const { disconnected, currentTime, screenId } = useBoardMonitor(
+    'device',
+    () => ({
+      line: lineCode.value || '全部线体',
+      health: refreshError.value
+        ? 'error'
+        : staleMessage.value
+          ? 'stale'
+          : runtime.value?.cards.length
+            ? 'ok'
+            : 'waiting'
+    }),
+    () => sessionStorage.setItem('device-board-reload-line', lineCode.value || '')
+  )
+  const staleMessage = computed(() => {
+    if (currentTime.value - lastSuccess.value > 30000)
+      return '超过 30 秒未成功刷新，当前显示的可能是历史数据'
+    const count = runtime.value?.cards.filter((card) => !card.dataOnline).length
+    return count ? count + ' 台设备数据超时或尚未上报，请检查设备及采集链路' : ''
+  })
+  let sequence = 0
   const refresh = async () => {
+    const current = ++sequence
     loading.value = true
     try {
-      runtime.value = await fetchDashboardDeviceCardRuntime(lineCode.value)
+      const result = await fetchDashboardDeviceCardRuntime(lineCode.value)
+      if (current !== sequence) return
+      runtime.value = result
+      lastSuccess.value = Date.now()
+      refreshError.value = ''
+    } catch {
+      if (current === sequence) refreshError.value = '设备数据刷新失败，已保留上次结果，正在重试'
     } finally {
-      loading.value = false
+      if (current === sequence) loading.value = false
     }
   }
   const openAgent = () => {
@@ -419,8 +464,11 @@
       const bootstrap = await fetchDashboardBootstrap('production-dashboard')
       lines.value = bootstrap.lines.filter((line) => line.enabled)
       // AI 建议必须与一条明确线体对应；首次进入时默认选中首条启用线体，用户仍可手动切换为全部线体。
-      if (!lineCode.value && lines.value.length) lineCode.value = lines.value[0].lineCode
-      await refresh()
+      if (savedLine === '') await refresh()
+      else if (lines.value.length)
+        lineCode.value =
+          lines.value.find((l) => l.lineCode === savedLine)?.lineCode ?? lines.value[0].lineCode
+      else await refresh()
       await loadAiInsight()
     } finally {
       loading.value = false
@@ -434,10 +482,13 @@
   })
   watch(lineCode, () => {
     statusFilter.value = ''
+    runtime.value = undefined
     refresh()
     loadAiInsight()
   })
-  load()
+  load().catch(() => {
+    refreshError.value = '线体列表加载失败，请检查网络后刷新'
+  })
 </script>
 
 <style scoped lang="scss">
